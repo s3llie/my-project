@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
-public class VisualEffectsService : MonoBehaviour
+
+public class VisualEffectsService : MonoBehaviour, IVisualEffectService
 {
     [System.Serializable]
     public struct HorrorPreset
@@ -10,16 +11,17 @@ public class VisualEffectsService : MonoBehaviour
         public Color colorFilter;
     }
 
-    [Header("Настройки эффектов по главам/часам")]
+    [Header("Настройки эффектов по часам")]
     [SerializeField] private HorrorPreset[] storySteps;
-    [SerializeField] private float changeSpeed = 0.5f; 
+    [SerializeField] private float changeSpeed = 0.5f;
 
     private PostProcessVolume _volume;
     private Grain _grainLayer;
     private Vignette _vignetteLayer;
-    private ColorGrading _colorGradingLayer; 
+    private ColorGrading _colorGradingLayer;
 
     private int _currentStep = 0;
+    private bool _isChanging = false; 
 
     private float _targetGrain;
     private float _targetVignette;
@@ -36,7 +38,6 @@ public class VisualEffectsService : MonoBehaviour
             _volume.profile.TryGetSettings(out _colorGradingLayer);
         }
 
-        // Задаем стартовую точку
         if (storySteps.Length > 0)
         {
             _targetGrain = storySteps[0].grainIntensity;
@@ -48,6 +49,9 @@ public class VisualEffectsService : MonoBehaviour
 
     private void Update()
     {
+        // Если атмосфера сейчас не меняется — ничего не делаем
+        if (!_isChanging) return;
+
         if (_grainLayer != null)
             _grainLayer.intensity.value = Mathf.MoveTowards(_grainLayer.intensity.value, _targetGrain, Time.deltaTime * changeSpeed);
 
@@ -55,8 +59,13 @@ public class VisualEffectsService : MonoBehaviour
             _vignetteLayer.intensity.value = Mathf.MoveTowards(_vignetteLayer.intensity.value, _targetVignette, Time.deltaTime * changeSpeed);
 
         if (_colorGradingLayer != null)
-        {
             _colorGradingLayer.colorFilter.value = Color.Lerp(_colorGradingLayer.colorFilter.value, _targetColor, Time.deltaTime * changeSpeed * 2f);
+
+        // Проверяем, дошли ли эффекты до цели
+        if (Mathf.Approximately(_grainLayer.intensity.value, _targetGrain) &&
+            Mathf.Approximately(_vignetteLayer.intensity.value, _targetVignette))
+        {
+            _isChanging = false;
         }
     }
 
@@ -69,8 +78,9 @@ public class VisualEffectsService : MonoBehaviour
             _targetGrain = storySteps[_currentStep].grainIntensity;
             _targetVignette = storySteps[_currentStep].vignetteIntensity;
             _targetColor = storySteps[_currentStep].colorFilter;
+            _isChanging = true; // Включаем плавный переход
 
-            Debug.Log($"<Color=Cyan>Атмосфера меняется!</Color> Включается Element {_currentStep}");
+            Debug.Log($"<color=cyan>Атмосфера меняется!</color> Включается Element {_currentStep}");
         }
         else
         {

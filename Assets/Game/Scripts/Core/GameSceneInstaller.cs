@@ -1,28 +1,31 @@
-using System.ComponentModel;
 using UnityEngine;
 using Zenject;
 
 public class GameSceneInstaller : MonoInstaller
 {
-    [Header("Ссылки на компоненты Сцены")]
-    [SerializeField] private VisualEffectsService visualEffectsService;
-    [SerializeField] private PeepholeController peepholeController;
-    [SerializeField] private RadioController radioController;
-    [SerializeField] private PlayerMovement playerMovement;
-
     public override void InstallBindings()
     {
-        Container.Bind<VisualEffectsService>()
-            .FromComponentInHierarchy(visualEffectsService)
-            .AsSingle();
-        Container.Bind<PeepholeController>()
-            .FromComponentInHierarchy(peepholeController)
-            .AsSingle();
-        Container.Bind<RadioController>().FromComponentInHierarchy(radioController).AsSingle();
-        Container.Bind<PlayerMovement>().FromComponentInHierarchy(playerMovement).AsSingle();
+        Container.BindInterfacesTo<InputService>().AsSingle().NonLazy();
 
+        Container.BindInterfacesAndSelfTo<VisualEffectsService>()
+            .FromComponentInHierarchy()
+            .AsSingle()
+            .NonLazy();
 
-        Debug.Log("Zenject: Все зависимости успешно связаны!");
+        Container.BindInterfacesAndSelfTo<PeepholeController>()
+            .FromComponentInHierarchy()
+            .AsSingle();
+
+        Container.BindInterfacesAndSelfTo<RadioController>()
+            .FromComponentInHierarchy()
+            .AsSingle();
+
+        Container.BindInterfacesAndSelfTo<PlayerMovement>()
+            .FromComponentInHierarchy()
+            .AsSingle();
+
+        Container.BindInterfacesTo<PeepholeView>()
+            .FromComponentInHierarchy()
+            .AsSingle();
     }
 }
-
