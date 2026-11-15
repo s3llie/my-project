@@ -1,10 +1,8 @@
+using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using TMPro;
 using Zenject;
-using System.Collections; 
 
-public class RadioController : MonoBehaviour
+public class RadioController : MonoBehaviour, IInteractable
 {
     [Header("Аудио Источники")]
     [SerializeField] private AudioSource staticNoiseSource;
@@ -19,68 +17,56 @@ public class RadioController : MonoBehaviour
     [SerializeField] private Camera playerCamera;
     [SerializeField] private float normalFOV = 60f;
     [SerializeField] private float zoomFOV = 35f;
-    [SerializeField] private float zoomDuration = 0.5f;    
+    [SerializeField] private float zoomDuration = 0.5f;
 
-    [Header("Интерфейс (UI)")]
-    [SerializeField] private CanvasGroup radioUiCanvasGroup;
-    [SerializeField] private TextMeshProUGUI frequencyText;
-
-    private Controls _inputActions;
-    private PlayerMovement _playerMovement;
-    private VisualEffectsService _fxService;
+    private IInputService _inputService;
+    private IPlayerMovement _playerMovement;
+    private IVisualEffectService _fxService;
+    private IRadioView _radioView;
 
     private float _currentFrequency = 85.0f;
-    private float _tuneInput;
     private bool _isInteracting = false;
-    private bool _hasTriggeredStory = false; 
+    private bool _hasTriggeredStory = false;
 
     private float _targetVoiceVolume = 0f;
     private float _targetStaticVolume = 1f;
     private Coroutine _zoomCoroutine;
 
     [Inject]
-    public void Construct(VisualEffectsService fxService, PlayerMovement playerMovement)
+    public void Construct(
+        IInputService inputService,
+        IVisualEffectService fxService,
+        IPlayerMovement playerMovement,
+        IRadioView radioView)
     {
+        _inputService = inputService;
         _fxService = fxService;
         _playerMovement = playerMovement;
-    }
-
-    private void Awake()
-    {
-        _inputActions = new Controls();
-        if (radioUiCanvasGroup != null) radioUiCanvasGroup.alpha = 0f;
+        _radioView = radioView;
     }
 
     private void OnEnable()
     {
-        _inputActions.Radio.Tune.performed += OnTunePerformed;
-        _inputActions.Radio.Tune.canceled += OnTuneCanceled;
-        _inputActions.Radio.ExitRadio.performed += OnExitRadioPerformed;
+        if (_inputService != null)
+            _inputService.OnExitRadioPressed += ExitRadioMode;
     }
 
     private void OnDisable()
     {
-        _inputActions.Radio.Tune.performed -= OnTunePerformed;
-        _inputActions.Radio.Tune.canceled -= OnTuneCanceled;
-        _inputActions.Radio.ExitRadio.performed -= OnExitRadioPerformed;
-        _inputActions.Radio.Disable();
+        if (_inputService != null)
+            _inputService.OnExitRadioPressed -= ExitRadioMode;
     }
-
-    private void OnTunePerformed(InputAction.CallbackContext ctx) => _tuneInput = ctx.ReadValue<float>();
-    private void OnTuneCanceled(InputAction.CallbackContext ctx) => _tuneInput = 0f;
-    private void OnExitRadioPerformed(InputAction.CallbackContext ctx) => ExitRadioMode();
 
     private void Update()
     {
         if (!_isInteracting) return;
 
-        _currentFrequency += _tuneInput * tuneSpeed * Time.deltaTime;
+        float tuneInput = _inputService.RadioTuneInput;
+        _currentFrequency += tuneInput * tuneSpeed * Time.deltaTime;
         _currentFrequency = Mathf.Clamp(_currentFrequency, 80f, 100f);
 
-        if (frequencyText != null)
-        {
-            frequencyText.text = _currentFrequency.ToString("F1") + " MHz";
-        }
+        if (_radioView != null)
+            _radioView.UpdateFrequencyText(_currentFrequency);
 
         UpdateRadioAudioLogic();
     }
@@ -111,14 +97,15 @@ public class RadioController : MonoBehaviour
         staticNoiseSource.volume = Mathf.MoveTowards(staticNoiseSource.volume, _targetStaticVolume, Time.deltaTime * 2f);
     }
 
-    public void InteractWithRadio()
+    // Метод интерфейса IInteractable — вызывается при взаимодействии с радио
+    public void Interact()
     {
         if (_isInteracting) return;
 
         _isInteracting = true;
         if (_playerMovement != null) _playerMovement.ToggleControls(false);
 
-        _inputActions.Radio.Enable();
+        _inputService.EnableRadioMap();
 
         staticNoiseSource.volume = 1f;
         storyVoiceSource.volume = 0f;
@@ -134,7 +121,7 @@ public class RadioController : MonoBehaviour
         if (!_isInteracting) return;
 
         _isInteracting = false;
-        _inputActions.Radio.Disable();
+        _inputService.EnablePlayerMap();
 
         staticNoiseSource.Stop();
         storyVoiceSource.Stop();
@@ -146,11 +133,11 @@ public class RadioController : MonoBehaviour
             {
                 _fxService.AdvanceStoryHorror();
             }
+            // Чтобы событие не срабатывало повторно при следующем подходе к радио
+            _hasTriggeredStory = false;
         }
 
         if (_playerMovement != null) _playerMovement.ToggleControls(true);
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
 
         if (_zoomCoroutine != null) StopCoroutine(_zoomCoroutine);
         _zoomCoroutine = StartCoroutine(TransitionRadioMode(false));
@@ -162,30 +149,25 @@ public class RadioController : MonoBehaviour
         float startFOV = playerCamera != null ? playerCamera.fieldOfView : normalFOV;
         float targetFOV = entering ? zoomFOV : normalFOV;
 
-        float startAlpha = radioUiCanvasGroup != null ? radioUiCanvasGroup.alpha : 0f;
+        float startAlpha = entering ? 0f : 1f;
         float targetAlpha = entering ? 1f : 0f;
 
         while (elapsed < zoomDuration)
         {
             elapsed += Time.deltaTime;
             float t = elapsed / zoomDuration;
-
             float easeT = Mathf.SmoothStep(0f, 1f, t);
 
             if (playerCamera != null)
-            {
                 playerCamera.fieldOfView = Mathf.Lerp(startFOV, targetFOV, easeT);
-            }
 
-            if (radioUiCanvasGroup != null)
-            {
-                radioUiCanvasGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, easeT);
-            }
+            if (_radioView != null)
+                _radioView.SetAlpha(Mathf.Lerp(startAlpha, targetAlpha, easeT));
 
             yield return null;
         }
 
         if (playerCamera != null) playerCamera.fieldOfView = targetFOV;
-        if (radioUiCanvasGroup != null) radioUiCanvasGroup.alpha = targetAlpha;
+        if (_radioView != null) _radioView.SetAlpha(targetAlpha);
     }
 }

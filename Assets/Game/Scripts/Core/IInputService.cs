@@ -7,6 +7,7 @@ public interface IInputService
 {
     Vector2 MoveInput {  get; }
     Vector2 LookInput { get; }
+    float RadioTuneInput { get; }
 
     event Action OnInteractPressed;
     event Action OnExitPeepholePressed;

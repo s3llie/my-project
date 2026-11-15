@@ -27,5 +27,10 @@ public class GameSceneInstaller : MonoInstaller
         Container.BindInterfacesTo<PeepholeView>()
             .FromComponentInHierarchy()
             .AsSingle();
+
+        Container.BindInterfacesTo<RadioView>()
+            .FromComponentInHierarchy()
+            .AsSingle();
+
     }
 }

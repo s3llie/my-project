@@ -774,11 +774,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c210ededc1897d04baa3b0a291a2ebba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  visualEffectsService: {fileID: 1911831456}
-  peepholeController: {fileID: 1724895727}
-  radioController: {fileID: 1094357575}
-  playerMovement: {fileID: 281574697}
-  peepholeView: {fileID: 1080591311}
 --- !u!1 &270629185
 GameObject:
   m_ObjectHideFlags: 0
@@ -1774,6 +1769,7 @@ GameObject:
   - component: {fileID: 925401870}
   - component: {fileID: 925401869}
   - component: {fileID: 925401868}
+  - component: {fileID: 925401871}
   m_Layer: 0
   m_Name: RadioCanvas
   m_TagString: Untagged
@@ -1864,6 +1860,20 @@ Canvas:
   m_SortingLayerID: 0
   m_SortingOrder: 0
   m_TargetDisplay: 0
+--- !u!114 &925401871
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 925401866}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b0a2d70caa9db04b906b8059685991e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  radioUiCanvasGroup: {fileID: 926754205}
+  frequencyText: {fileID: 1459693604}
 --- !u!1 &926754201
 GameObject:
   m_ObjectHideFlags: 0
@@ -2115,7 +2125,7 @@ GameObject:
   - component: {fileID: 1094357572}
   - component: {fileID: 1094357575}
   - component: {fileID: 1094357577}
-  - component: {fileID: 1094357576}
+  - component: {fileID: 1094357578}
   m_Layer: 0
   m_Name: Radio
   m_TagString: Radio
@@ -2221,8 +2231,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d990d90190b4b8a4aa93912226fcd45e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  staticNoiseSource: {fileID: 1094357577}
-  storyVoiceSource: {fileID: 1094357576}
+  staticNoiseSource: {fileID: 1094357578}
+  storyVoiceSource: {fileID: 1094357577}
   targetFrequency: 91.5
   frequencyRange: 1.5
   tuneSpeed: 5
@@ -2230,9 +2240,7 @@ MonoBehaviour:
   normalFOV: 60
   zoomFOV: 35
   zoomDuration: 0.5
-  radioUiCanvasGroup: {fileID: 926754205}
-  frequencyText: {fileID: 1459693604}
---- !u!82 &1094357576
+--- !u!82 &1094357577
 AudioSource:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -2242,11 +2250,11 @@ AudioSource:
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
-  m_audioClip: {fileID: 8300000, guid: 7c77c958961233744bfc9404080c5bde, type: 3}
+  m_audioClip: {fileID: 8300000, guid: affd55becf74ea34099a57e595ec2318, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 1
   m_Pitch: 1
-  Loop: 1
+  Loop: 0
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
@@ -2328,7 +2336,7 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
---- !u!82 &1094357577
+--- !u!82 &1094357578
 AudioSource:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -2342,7 +2350,7 @@ AudioSource:
   m_PlayOnAwake: 0
   m_Volume: 1
   m_Pitch: 1
-  Loop: 1
+  Loop: 0
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
