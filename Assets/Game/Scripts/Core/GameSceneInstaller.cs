@@ -31,6 +31,11 @@ public class GameSceneInstaller : MonoInstaller
         Container.BindInterfacesTo<RadioView>()
             .FromComponentInHierarchy()
             .AsSingle();
+        
+        Container.BindInterfacesTo<DialogueService>()
+        .FromComponentInHierarchy()
+        .AsSingle()
+        .NonLazy();
 
     }
 }
