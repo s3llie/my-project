@@ -6,8 +6,7 @@ public class InputService : IInputService, IDisposable
 {
     public Vector2 MoveInput => _controls.Player.Move.ReadValue<Vector2>();
     public Vector2 LookInput => _controls.Player.Look.ReadValue<Vector2>();
-    public float RadioTuneInput => _controls.Radio.Tune.ReadValue<float>();
-
+    public float TuneAxis => _controls.Radio.Tune.ReadValue<float>();
 
     public event Action OnInteractPressed;
     public event Action OnExitPeepholePressed;

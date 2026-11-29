@@ -5,7 +5,9 @@ public class GameSceneInstaller : MonoInstaller
 {
     public override void InstallBindings()
     {
-        Container.BindInterfacesTo<InputService>().AsSingle().NonLazy();
+        Container.BindInterfacesTo<InputService>()
+            .AsSingle()
+            .NonLazy();
 
         Container.BindInterfacesAndSelfTo<VisualEffectsService>()
             .FromComponentInHierarchy()
@@ -36,6 +38,24 @@ public class GameSceneInstaller : MonoInstaller
         .FromComponentInHierarchy()
         .AsSingle()
         .NonLazy();
+
+        Container.BindInterfacesTo<NoteView>()
+            .FromComponentInHierarchy()
+            .AsSingle()
+            .NonLazy();
+
+        Container.BindInterfacesTo<CrosshairView>()
+            .FromComponentInHierarchy(true)
+            .AsSingle()
+            .NonLazy();
+
+        Container.BindInterfacesTo<StoryProgressService>()
+            .FromComponentInHierarchy(true)
+            .AsSingle()
+            .NonLazy();
+        Container.BindInterfacesTo<PauseMenuView>()
+            .FromComponentInHierarchy(true)
+            .AsSingle();
 
     }
 }

@@ -1,48 +1,80 @@
-using System.Collections;
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Zenject;
 
-public class RadioController : MonoBehaviour, IInteractable
+
+public class RadioController : MonoBehaviour, IInteractable, IRadioController
 {
-    [Header("Аудио Источники")]
-    [SerializeField] private AudioSource staticNoiseSource;
-    [SerializeField] private AudioSource storyVoiceSource;
+    [Header("Аудиоисточники")]
+    [SerializeField] private AudioSource staticNoiseSource; 
+    [SerializeField] private AudioSource waveAudioSource;  
 
-    [Header("Настройки Частоты")]
-    [SerializeField] private float targetFrequency = 91.5f;
-    [SerializeField] private float frequencyRange = 4.0f;
-    [SerializeField] private float tuneSpeed = 4f;
+    [Header("Настройки частот")]
+    [SerializeField] private float minFrequency = 80.0f;
+    [SerializeField] private float maxFrequency = 108.0f;
+    [SerializeField] private float currentFrequency = 88.0f;
+    [SerializeField] private float tuneSpeed = 5f;
+    [Tooltip("Ширина зоны, в которой волна начинает пробиваться сквозь помехи")]
+    [SerializeField] private float frequencyTolerance = 1.2f;
 
-    [Header("Камера (Zoom)")]
-    [SerializeField] private Camera playerCamera;
-    [SerializeField] private float normalFOV = 60f;
-    [SerializeField] private float zoomFOV = 35f;
-    [SerializeField] private float zoomDuration = 0.5f;
+    [Header("Волна с вальсом (открывается после ввода 1784)")]
+    [SerializeField] private string waltzUnlockCode = "1784";
+    [SerializeField] private float waltzFrequency = 84.0f;
+    [SerializeField] private AudioClip waltzClip;
+    private bool _isWaltzUnlocked = false;
+    private string _typedCodeBuffer = "";
+
+    [Header("Активные волны в эфире")]
+    [SerializeField] private List<RadioWaveData> activeWaves = new List<RadioWaveData>();
+
+    [Header("Настройки приближения камеры")]
+    [SerializeField] private Transform radioFocusPoint;
+    [SerializeField] private float cameraMoveSpeed = 5f;
 
     private IInputService _inputService;
     private IPlayerMovement _playerMovement;
-    private IVisualEffectService _fxService;
     private IRadioView _radioView;
+    private ICrosshairView _crosshairView;
+    private IStoryProgressService _storyService;
+    private bool _isPausedBySettings = false;
 
-    private float _currentFrequency = 85.0f;
-    private bool _isInteracting = false;
-    private bool _hasTriggeredStory = false;
-
-    private float _targetVoiceVolume = 0f;
-    private float _targetStaticVolume = 1f;
-    private Coroutine _zoomCoroutine;
+    private bool _isInRadioMode = false;
+    private Camera _mainCamera;
+    private Vector3 _originalCamPos;
+    private Quaternion _originalCamRot;
+    private RadioWaveData _currentPlayingWave;
 
     [Inject]
     public void Construct(
         IInputService inputService,
-        IVisualEffectService fxService,
         IPlayerMovement playerMovement,
-        IRadioView radioView)
+        IRadioView radioView,
+        ICrosshairView crosshairView,
+        IStoryProgressService storyService)
     {
         _inputService = inputService;
-        _fxService = fxService;
         _playerMovement = playerMovement;
         _radioView = radioView;
+        _crosshairView = crosshairView;
+        _storyService = storyService;
+    }
+
+    private void Awake()
+    {
+        activeWaves.Clear();
+        _isWaltzUnlocked = false;
+    }
+
+    private void Start()
+    {
+        _mainCamera = Camera.main;
+        if (_radioView != null)
+        {
+            _radioView.SetAlpha(0f);
+            _radioView.UpdateFrequencyText(currentFrequency);
+        }
     }
 
     private void OnEnable()
@@ -57,117 +89,247 @@ public class RadioController : MonoBehaviour, IInteractable
             _inputService.OnExitRadioPressed -= ExitRadioMode;
     }
 
-    private void Update()
+    public void UnlockWaltzWave()
     {
-        if (!_isInteracting) return;
+        if (_isWaltzUnlocked) return;
+        _isWaltzUnlocked = true;
 
-        float tuneInput = _inputService.RadioTuneInput;
-        _currentFrequency += tuneInput * tuneSpeed * Time.deltaTime;
-        _currentFrequency = Mathf.Clamp(_currentFrequency, 80f, 100f);
+        RadioWaveData waltzWave = new RadioWaveData
+        {
+            waveName = "Olim in Decembri",
+            frequency = waltzFrequency,
+            clip = waltzClip,
+            isLoopingMusic = true
+        };
 
-        if (_radioView != null)
-            _radioView.UpdateFrequencyText(_currentFrequency);
-
-        UpdateRadioAudioLogic();
+        AddOrUpdateWave(waltzWave);
+        Debug.Log("<color=green>Код 1784 принят! Волна 84.0 (вальс) разблокирована навсегда!</color>");
     }
 
-    private void UpdateRadioAudioLogic()
+    public void AddOrUpdateWave(RadioWaveData newWave)
     {
-        float distance = Mathf.Abs(_currentFrequency - targetFrequency);
+        if (newWave == null || newWave.clip == null) return;
 
-        if (distance < frequencyRange)
+        for (int i = 0; i < activeWaves.Count; i++)
         {
-            float proximity = 1f - (distance / frequencyRange);
-
-            _targetVoiceVolume = proximity;
-            _targetStaticVolume = 1f - proximity;
-
-            if (proximity > 0.92f)
+            if (Mathf.Approximately(activeWaves[i].frequency, newWave.frequency))
             {
-                _hasTriggeredStory = true;
+                activeWaves[i].clip = newWave.clip;
+                activeWaves[i].waveName = newWave.waveName;
+                activeWaves[i].isLoopingMusic = newWave.isLoopingMusic;
+                activeWaves[i].hasTriggered = false;
+                return;
             }
         }
-        else
-        {
-            _targetVoiceVolume = 0f;
-            _targetStaticVolume = 1f;
-        }
 
-        storyVoiceSource.volume = Mathf.MoveTowards(storyVoiceSource.volume, _targetVoiceVolume, Time.deltaTime * 2f);
-        staticNoiseSource.volume = Mathf.MoveTowards(staticNoiseSource.volume, _targetStaticVolume, Time.deltaTime * 2f);
+        activeWaves.Add(new RadioWaveData
+        {
+            waveName = newWave.waveName,
+            frequency = newWave.frequency,
+            clip = newWave.clip,
+            isLoopingMusic = newWave.isLoopingMusic,
+            hasTriggered = false
+        });
     }
 
-    // Метод интерфейса IInteractable — вызывается при взаимодействии с радио
     public void Interact()
     {
-        if (_isInteracting) return;
+        if (_isInRadioMode) return;
 
-        _isInteracting = true;
+        _isInRadioMode = true;
+        _typedCodeBuffer = "";
+
         if (_playerMovement != null) _playerMovement.ToggleControls(false);
+        if (_crosshairView != null) _crosshairView.SetVisible(false);
+
+        if (_mainCamera != null)
+        {
+            _originalCamPos = _mainCamera.transform.position;
+            _originalCamRot = _mainCamera.transform.rotation;
+        }
+
+        if (_radioView != null) _radioView.SetAlpha(1f);
+        if (staticNoiseSource != null && !staticNoiseSource.isPlaying) staticNoiseSource.Play();
 
         _inputService.EnableRadioMap();
-
-        staticNoiseSource.volume = 1f;
-        storyVoiceSource.volume = 0f;
-        staticNoiseSource.Play();
-        storyVoiceSource.Play();
-
-        if (_zoomCoroutine != null) StopCoroutine(_zoomCoroutine);
-        _zoomCoroutine = StartCoroutine(TransitionRadioMode(true));
     }
 
     private void ExitRadioMode()
     {
-        if (!_isInteracting) return;
+        if (!_isInRadioMode || _isPausedBySettings) return;
 
-        _isInteracting = false;
-        _inputService.EnablePlayerMap();
+        _isInRadioMode = false;
+        if (_radioView != null) _radioView.SetAlpha(0f);
+        if (_crosshairView != null) _crosshairView.SetVisible(true);
 
-        staticNoiseSource.Stop();
-        storyVoiceSource.Stop();
-
-        if (_hasTriggeredStory)
+        if (staticNoiseSource != null) staticNoiseSource.Stop();
+        if (waveAudioSource != null)
         {
-            Debug.Log("<color=red>Игрок отошел от радио. Мир начинает меняться...</color>");
-            if (_fxService != null)
-            {
-                _fxService.AdvanceStoryHorror();
-            }
-            // Чтобы событие не срабатывало повторно при следующем подходе к радио
-            _hasTriggeredStory = false;
+            waveAudioSource.Stop();
+            waveAudioSource.time = 0f;
+        }
+        _currentPlayingWave = null;
+
+        if (_mainCamera != null)
+        {
+            _mainCamera.transform.position = _originalCamPos;
+            _mainCamera.transform.rotation = _originalCamRot;
         }
 
+        _inputService.EnablePlayerMap();
         if (_playerMovement != null) _playerMovement.ToggleControls(true);
-
-        if (_zoomCoroutine != null) StopCoroutine(_zoomCoroutine);
-        _zoomCoroutine = StartCoroutine(TransitionRadioMode(false));
     }
 
-    private IEnumerator TransitionRadioMode(bool entering)
+    private void Update()
     {
-        float elapsed = 0f;
-        float startFOV = playerCamera != null ? playerCamera.fieldOfView : normalFOV;
-        float targetFOV = entering ? zoomFOV : normalFOV;
+        if (!_isInRadioMode || _isPausedBySettings) return;
 
-        float startAlpha = entering ? 0f : 1f;
-        float targetAlpha = entering ? 1f : 0f;
-
-        while (elapsed < zoomDuration)
+        if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
         {
-            elapsed += Time.deltaTime;
-            float t = elapsed / zoomDuration;
-            float easeT = Mathf.SmoothStep(0f, 1f, t);
+            OpenSettingsFromRadio();
+            return;
+        }
 
-            if (playerCamera != null)
-                playerCamera.fieldOfView = Mathf.Lerp(startFOV, targetFOV, easeT);
+        HandleCameraZoom();
+        HandleFrequencyTuning();
+        HandleCodeInput();
+        UpdateWavesAudio();
+    }
+
+    private void HandleCameraZoom()
+    {
+        if (_mainCamera != null && radioFocusPoint != null)
+        {
+            _mainCamera.transform.position = Vector3.Lerp(_mainCamera.transform.position, radioFocusPoint.position, Time.deltaTime * cameraMoveSpeed);
+            _mainCamera.transform.rotation = Quaternion.Slerp(_mainCamera.transform.rotation, radioFocusPoint.rotation, Time.deltaTime * cameraMoveSpeed);
+        }
+    }
+
+    private void HandleFrequencyTuning()
+    {
+        float tuneInput = _inputService.TuneAxis;
+        if (Mathf.Abs(tuneInput) > 0.01f)
+        {
+            currentFrequency += tuneInput * tuneSpeed * Time.deltaTime;
+            currentFrequency = Mathf.Clamp(currentFrequency, minFrequency, maxFrequency);
 
             if (_radioView != null)
-                _radioView.SetAlpha(Mathf.Lerp(startAlpha, targetAlpha, easeT));
+                _radioView.UpdateFrequencyText(currentFrequency);
+        }
+    }
 
-            yield return null;
+    private void HandleCodeInput()
+    {
+        if (_isWaltzUnlocked || Keyboard.current == null) return;
+
+        var kb = Keyboard.current;
+        char pressedDigit = '\0';
+
+        if (kb.digit0Key.wasPressedThisFrame || kb.numpad0Key.wasPressedThisFrame) pressedDigit = '0';
+        else if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) pressedDigit = '1';
+        else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) pressedDigit = '2';
+        else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) pressedDigit = '3';
+        else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) pressedDigit = '4';
+        else if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) pressedDigit = '5';
+        else if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) pressedDigit = '6';
+        else if (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame) pressedDigit = '7';
+        else if (kb.digit8Key.wasPressedThisFrame || kb.numpad8Key.wasPressedThisFrame) pressedDigit = '8';
+        else if (kb.digit9Key.wasPressedThisFrame || kb.numpad9Key.wasPressedThisFrame) pressedDigit = '9';
+
+        if (pressedDigit != '\0')
+        {
+            _typedCodeBuffer += pressedDigit;
+
+            if (_typedCodeBuffer.Length > waltzUnlockCode.Length)
+            {
+                _typedCodeBuffer = _typedCodeBuffer.Substring(_typedCodeBuffer.Length - waltzUnlockCode.Length);
+            }
+
+            if (_typedCodeBuffer == waltzUnlockCode)
+            {
+                UnlockWaltzWave();
+                _typedCodeBuffer = "";
+            }
+        }
+    }
+
+    private void UpdateWavesAudio()
+    {
+        RadioWaveData closestWave = null;
+        float closestDistance = float.MaxValue;
+
+        foreach (var wave in activeWaves)
+        {
+            float dist = Mathf.Abs(currentFrequency - wave.frequency);
+            if (dist <= frequencyTolerance && dist < closestDistance)
+            {
+                closestDistance = dist;
+                closestWave = wave;
+            }
         }
 
-        if (playerCamera != null) playerCamera.fieldOfView = targetFOV;
-        if (_radioView != null) _radioView.SetAlpha(targetAlpha);
+        if (_currentPlayingWave != closestWave)
+        {
+            if (waveAudioSource != null && waveAudioSource.isPlaying)
+            {
+                waveAudioSource.Stop();
+                waveAudioSource.time = 0f;
+            }
+
+            _currentPlayingWave = closestWave;
+
+            if (_currentPlayingWave != null && waveAudioSource != null)
+            {
+                waveAudioSource.clip = _currentPlayingWave.clip;
+                waveAudioSource.loop = _currentPlayingWave.isLoopingMusic;
+                waveAudioSource.time = 0f;
+                waveAudioSource.Play();
+
+if (!_currentPlayingWave.isLoopingMusic && !_currentPlayingWave.hasTriggered)
+                {
+                    _currentPlayingWave.hasTriggered = true;
+                    if (_storyService != null) _storyService.RegisterStoryAction();
+                }
+            }
+        }
+        if (_currentPlayingWave != null && waveAudioSource != null)
+        {
+            float linearStrength = 1f - (closestDistance / frequencyTolerance);
+            float fastFadeStrength = linearStrength * linearStrength; 
+            waveAudioSource.volume = fastFadeStrength;
+            if (staticNoiseSource != null) staticNoiseSource.volume = 1f - fastFadeStrength;
+        }
+        else
+        {
+            if (staticNoiseSource != null) staticNoiseSource.volume = 1f;
+        }
     }
+
+    public void OpenSettingsFromRadio()
+    {
+        if (_isPausedBySettings) return;
+
+        if (Application.CanStreamedLevelBeLoaded("SettingsScene"))
+        {
+            _isPausedBySettings = true;
+            AudioSettingsService.IsOpenedFromRadio = true;
+
+            if (_radioView != null) _radioView.SetAlpha(0f);
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            UnityEngine.SceneManagement.SceneManager.LoadScene("SettingsScene", UnityEngine.SceneManagement.LoadSceneMode.Additive);
+        }
+    }
+
+    public void ReturnFromSettingsToRadio()
+    {
+        _isPausedBySettings = false;
+        if (_radioView != null) _radioView.SetAlpha(1f);
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+    }
+
 }

@@ -6,4 +6,5 @@ public interface IPeepholeController
 {
     void EnterPeepholeMode();
     void ExitPeepholeMode();
+    void OnPeepholeImageUpdated();
 }

@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-
 public class RadioView : MonoBehaviour, IRadioView
 {
     [SerializeField] private CanvasGroup radioUiCanvasGroup;
@@ -25,4 +24,5 @@ public class RadioView : MonoBehaviour, IRadioView
         if (frequencyText != null)
             frequencyText.text = frequency.ToString("F1") + " MHz";
     }
+
 }

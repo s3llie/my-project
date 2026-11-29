@@ -80,19 +80,16 @@ public class PlayerMovement : MonoBehaviour, IPlayerMovement
         }
     }
 
-    public void ToggleControls(bool isEnabled)
+    public void ToggleControls(bool canMove)
     {
-        this.enabled = isEnabled;
+        enabled = canMove;
 
-        if (isEnabled)
+        if (canMove)
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            _inputService.EnablePlayerMap();
         }
-        else
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
 }
