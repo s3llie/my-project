@@ -16,8 +16,14 @@ public class RadioView : MonoBehaviour, IRadioView
     public void SetAlpha(float alpha)
     {
         if (radioUiCanvasGroup != null)
+        {
             radioUiCanvasGroup.alpha = alpha;
+            bool isVisible = alpha > 0.01f;
+            radioUiCanvasGroup.blocksRaycasts = isVisible;
+            radioUiCanvasGroup.interactable = isVisible;
+        }
     }
+
 
     public void UpdateFrequencyText(float frequency)
     {

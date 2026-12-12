@@ -110,11 +110,19 @@ public class PauseMenuController : MonoBehaviour
         if (_playerMovement != null) _playerMovement.ToggleControls(false);
         if (_crosshairView != null) _crosshairView.SetVisible(false);
 
+        var es = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>(FindObjectsInactive.Include);
+        if (es != null)
+        {
+            es.gameObject.SetActive(true);
+            es.enabled = true;
+        }
+
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
         _view.ShowMainPause();
     }
+
 
     public void ResumeGame()
     {
