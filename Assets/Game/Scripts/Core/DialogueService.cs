@@ -1,143 +1,113 @@
-﻿using Game.Scripts.Core;
-using UnityEngine;
-using UnityEngine.EventSystems;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Yarn.Unity;
 using Zenject;
 
+public interface IDialogueService
+{
+bool IsDialogueRunning { get; }
+void StartDialogue(string nodeName);
+}
 
 public class DialogueService : MonoBehaviour, IDialogueService
 {
-    [SerializeField] private DialogueRunner dialogueRunner;
-    [SerializeField] private Transform optionsContainer; 
+[SerializeField] private DialogueRunner dialogueRunner;
+[SerializeField] private Transform optionsContainer; // Перетащи сюда Options Presenter
 
+public bool IsDialogueRunning => dialogueRunner != null && dialogueRunner.IsDialogueRunning;
 
-    public bool IsDialogueRunning => dialogueRunner != null && dialogueRunner.IsDialogueRunning;
+private IVisualEffectService _fxService;
+private IPlayerMovement _playerMovement;
+private int _selectedOptionIndex = 0;
 
-    private IPlayerMovement _playerMovement;
-    private int _selectedOptionIndex = 0;
-    private IVisualEffectService _fxService;
-    private IStoryProgressService _storyService;
+[Inject]
+public void Construct(IPlayerMovement playerMovement, IVisualEffectService fxService)
+{
+    _playerMovement = playerMovement;
+    _fxService = fxService;
+}
 
-    [Inject]
-    public void Construct(
-        IPlayerMovement playerMovement,
-        IVisualEffectService fxService,
-        IStoryProgressService storyService)
+private void OnEnable()
+{
+    if (dialogueRunner != null)
     {
-        _playerMovement = playerMovement;
-        _fxService = fxService;
-        _storyService = storyService;
+        dialogueRunner.onDialogueStart.AddListener(OnDialogueStarted);
+        dialogueRunner.onDialogueComplete.AddListener(OnDialogueFinished);
     }
+}
 
-
-    private void OnEnable()
+private void OnDisable()
+{
+    if (dialogueRunner != null)
     {
-        if (dialogueRunner != null)
-        {
-            dialogueRunner.onDialogueStart.AddListener(OnDialogueStarted);
-            dialogueRunner.onDialogueComplete.AddListener(OnDialogueFinished);
-        }
+        dialogueRunner.onDialogueStart.RemoveListener(OnDialogueStarted);
+        dialogueRunner.onDialogueComplete.RemoveListener(OnDialogueFinished);
     }
+}
 
-    private void OnDisable()
+private void Update()
+{
+    if (!IsDialogueRunning || Keyboard.current == null) return;
+
+    Button[] optionButtons = optionsContainer != null
+        ? optionsContainer.GetComponentsInChildren<Button>(false)
+        : new Button[0];
+
+    if (optionButtons.Length > 0)
     {
-        if (dialogueRunner != null)
+        if (Keyboard.current.aKey.wasPressedThisFrame)
         {
-            dialogueRunner.onDialogueStart.RemoveListener(OnDialogueStarted);
-            dialogueRunner.onDialogueComplete.RemoveListener(OnDialogueFinished);
+            _selectedOptionIndex--;
+            if (_selectedOptionIndex < 0) _selectedOptionIndex = optionButtons.Length - 1;
         }
-    }
-
-    private void Update()
-    {
-        if (!IsDialogueRunning || Keyboard.current == null) return;
-
-        Selectable[] optionItems = optionsContainer != null
-            ? optionsContainer.GetComponentsInChildren<Selectable>(false)
-            : System.Array.Empty<Selectable>();
-
-        if (optionItems.Length > 0)
+        else if (Keyboard.current.dKey.wasPressedThisFrame)
         {
-            if (Keyboard.current.wKey.wasPressedThisFrame)
-            {
-                _selectedOptionIndex--;
-                if (_selectedOptionIndex < 0) _selectedOptionIndex = optionItems.Length - 1;
-            }
-            else if (Keyboard.current.sKey.wasPressedThisFrame)
-            {
-                _selectedOptionIndex++;
-                if (_selectedOptionIndex >= optionItems.Length) _selectedOptionIndex = 0;
-            }
-
-            _selectedOptionIndex = Mathf.Clamp(_selectedOptionIndex, 0, optionItems.Length - 1);
-
-            if (EventSystem.current != null)
-            {
-                EventSystem.current.SetSelectedGameObject(optionItems[_selectedOptionIndex].gameObject);
-            }
-
-            if (Keyboard.current.fKey.wasPressedThisFrame)
-            {
-                GameObject targetOption = optionItems[_selectedOptionIndex].gameObject;
-                _selectedOptionIndex = 0;
-
-                ExecuteEvents.Execute(
-                    targetOption,
-                    new PointerEventData(EventSystem.current),
-                    ExecuteEvents.pointerClickHandler
-                );
-            }
-            return;
+            _selectedOptionIndex++;
+            if (_selectedOptionIndex >= optionButtons.Length) _selectedOptionIndex = 0;
         }
+
+        _selectedOptionIndex = Mathf.Clamp(_selectedOptionIndex, 0, optionButtons.Length - 1);
+        optionButtons[_selectedOptionIndex].Select();
 
         if (Keyboard.current.fKey.wasPressedThisFrame)
         {
-            dialogueRunner.RequestNextLine();
+            optionButtons[_selectedOptionIndex].onClick.Invoke();
+            _selectedOptionIndex = 0;
         }
+        return;
     }
 
-    public void StartDialogue(string nodeName)
+    if (Keyboard.current.fKey.wasPressedThisFrame)
     {
-        if (dialogueRunner == null || dialogueRunner.IsDialogueRunning) return;
-        _selectedOptionIndex = 0;
-        dialogueRunner.StartDialogue(nodeName);
+        dialogueRunner.RequestNextLine();
     }
+}
 
-    private void OnDialogueStarted()
-    {
-        if (_playerMovement != null)
-            _playerMovement.ToggleControls(false);
+public void StartDialogue(string nodeName)
+{
+    if (dialogueRunner == null || dialogueRunner.IsDialogueRunning) return;
+    _selectedOptionIndex = 0;
+    dialogueRunner.StartDialogue(nodeName);
+}
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-    }
+private void OnDialogueStarted()
+{
+    if (_playerMovement != null)
+        _playerMovement.ToggleControls(false);
+}
 
-    private void OnDialogueFinished()
-    {
-        if (_playerMovement != null)
-            _playerMovement.ToggleControls(true);
+private void OnDialogueFinished()
+{
+    if (_playerMovement != null)
+        _playerMovement.ToggleControls(true);
+}
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-    }
+[YarnCommand("advance_horror")]
+public void AdvanceHorrorCommand()
+{
+    if(_fxService != null)
+        _fxService.AdvanceStoryHorror();
+}
 
-    [YarnCommand("story_action")]
-    public void RegisterStoryActionCommand()
-    {
-        if (_storyService != null)
-        {
-            _storyService.RegisterStoryAction();
-        }
-    }
-
-    [YarnCommand("advance_horror")]
-    public void AdvanceHorrorCommand()
-    {
-        if (_fxService != null)
-        {
-            _fxService.AdvanceStoryHorror();
-        }
-    }
 }

@@ -3,10 +3,10 @@ using Zenject;
 
 public class NoteInteractable : MonoBehaviour, IInteractable
 {
-    [Header("Содержимое записки")]
-    [SerializeField] private string noteTitle = "Записка";
+    [Header("РЎРѕРґРµСЂР¶РёРјРѕРµ Р·Р°РїРёСЃРєРё")]
+    [SerializeField] private string noteTitle = "Р—Р°РїРёСЃРєР°";
     [TextArea(5, 12)]
-    [SerializeField] private string noteContent = "Текст записки...";
+    [SerializeField] private string noteContent = "РўРµРєСЃС‚ Р·Р°РїРёСЃРєРё...";
 
     private INoteView _noteView;
     private IPlayerMovement _playerMovement;
